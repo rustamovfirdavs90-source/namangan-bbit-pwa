@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  -webkit-text-size-adjust: 100%;
+  background-color: #f8fafc;
+}
+
+body {
+  @apply bg-slate-50 text-slate-800 antialiased;
+  background-image:
+    radial-gradient(1100px 420px at 15% -12%, rgba(79, 70, 229, 0.1), transparent 65%),
+    radial-gradient(900px 380px at 95% -8%, rgba(14, 165, 233, 0.09), transparent 60%);
+  background-repeat: no-repeat;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+*:focus-visible {
+  @apply outline-none ring-2 ring-indigo-500/60 ring-offset-2 ring-offset-slate-50;
+}
+
+::selection {
+  @apply bg-indigo-200 text-indigo-950;
+}
+
+/* Telefonda ikki marta bosishda zoom bo'lmasin, tap holati ko'rinmasin */
+button,
+[role="button"],
+summary,
+label {
+  touch-action: manipulation;
+}
+a,
+button,
+input,
+select,
+textarea,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Android status bar / gesture area uchun xavfsiz zona */
+@layer utilities {
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .safe-bottom-nav {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.25rem);
+  }
+  .pb-safe-footer {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  }
+}
+
+/* thin scrollbars */
+.thin-scroll::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-slate-300;
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.board-col {
+  min-height: 220px;
+}
+
+.grab {
+  cursor: grab;
+}
+.grab:active {
+  cursor: grabbing;
+}
