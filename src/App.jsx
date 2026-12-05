@@ -1,4 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createCloudTask,
+  deleteCloudTask,
+  fetchDistricts,
+  fetchProfile,
+  fetchTasks as fetchCloudTasks,
+  getSession,
+  onAuthChange,
+  signInWithPassword,
+  signOutCloud,
+  updateCloudTask,
+} from "./supabase";
 
 /* ------------------------------------------------------------------ */
 /*  Domolar                                                            */
@@ -857,11 +869,15 @@ function Modal({ title, subtitle, icon, onClose, children, footer, width = "max-
 /*  Topshiriq formasi                                                  */
 /* ------------------------------------------------------------------ */
 
-function TaskModal({ task, presetStatus, onClose, onSave }) {
+function TaskModal({ task, presetStatus, onClose, onSave, lockedDistrict }) {
   const isEdit = Boolean(task);
   const [form, setForm] = useState(() => ({
     title: task?.title || "",
-    districts: Array.isArray(task?.districts) ? [...task.districts] : [],
+    districts: lockedDistrict
+      ? [lockedDistrict]
+      : Array.isArray(task?.districts)
+        ? [...task.districts]
+        : [],
     category: task?.category || CATEGORIES[0],
     deadline: task?.deadline || addDays(3),
     priority: task?.priority || "O'rta",
@@ -975,7 +991,8 @@ function TaskModal({ task, presetStatus, onClose, onSave }) {
               type="button"
               onClick={() => setForm((f) => ({ ...f, districts: [] }))}
               aria-pressed={form.districts.length === 0}
-              className={`min-h-[44px] rounded-xl border px-3 text-[11.5px] font-semibold transition ${
+              disabled={Boolean(lockedDistrict)}
+              className={`min-h-[44px] rounded-xl border px-3 text-[11.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 form.districts.length === 0
                   ? "border-indigo-600 bg-indigo-600 text-white"
                   : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"
@@ -985,13 +1002,15 @@ function TaskModal({ task, presetStatus, onClose, onSave }) {
             </button>
             {DISTRICTS.map((d) => {
               const on = form.districts.includes(d);
+              const lockedOut = Boolean(lockedDistrict) && d !== lockedDistrict;
               return (
                 <button
                   key={d}
                   type="button"
                   onClick={() => toggleDistrict(d)}
                   aria-pressed={on}
-                  className={`min-h-[44px] rounded-xl border px-2.5 text-[11.5px] font-medium leading-tight transition ${
+                  disabled={lockedOut}
+                  className={`min-h-[44px] rounded-xl border px-2.5 text-[11.5px] font-medium leading-tight transition disabled:cursor-not-allowed disabled:opacity-40 ${
                     on
                       ? "border-indigo-600 bg-indigo-50 text-indigo-700"
                       : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"
@@ -1191,7 +1210,158 @@ function PinHelp() {
   );
 }
 
-function AdminModal({ pin, unlocked, onClose, onSetPin, onUnlock, onLock, onReset }) {
+function CloudAccountPanel({ session, profile, state, districts, onSignIn, onSignOut, onRefresh }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const busyTone =
+    state?.status === "error"
+      ? "text-rose-600"
+      : state?.status === "ready"
+        ? "text-emerald-600"
+        : "text-slate-500";
+
+  if (session?.user) {
+    const roleLabel =
+      profile?.role === "super_admin"
+        ? "Viloyat administratori — barcha tumanlar"
+        : profile?.role === "district_admin"
+          ? "Tuman administratori"
+          : "Rol belgilanmagan";
+    const districtName = profile?.districtId
+      ? districts?.find((d) => d.id === profile.districtId)?.name || ""
+      : "";
+
+    return (
+      <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+        <div className="flex items-start gap-2">
+          <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-indigo-600 ring-1 ring-indigo-200">
+            <Icon name="cloud" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-800">
+              {profile?.fullName || session.user.email}
+            </p>
+            <p className="text-[11px] leading-snug text-slate-500">
+              {session.user.email} · {roleLabel}
+              {districtName ? ` · ${districtName}` : ""}
+            </p>
+            {profile?.missing ? (
+              <p className="mt-1 text-[11px] leading-snug text-amber-700">
+                `profiles` jadvalida bu foydalanuvchi uchun yozuv yo'q — rol berilmaguncha faqat
+                lokal ko'rinish ishlaydi.
+              </p>
+            ) : null}
+            {state?.message ? (
+              <p className={`mt-1 text-[11px] leading-snug ${busyTone}`}>{state.message}</p>
+            ) : null}
+          </div>
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <button type="button" className={`${btnGhost} min-h-[38px] px-3 py-1.5 text-[12px]`} onClick={onRefresh}>
+            <Icon name="refresh" className="h-4 w-4" />
+            Bulutdan yangilash
+          </button>
+          <button
+            type="button"
+            className={`${btnGhost} min-h-[38px] px-3 py-1.5 text-[12px]`}
+            onClick={async () => {
+              setError("");
+              setBusy(true);
+              try {
+                await onSignOut();
+              } catch (e) {
+                setError(String(e?.message || e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+            disabled={busy}
+          >
+            <Icon name="x" className="h-4 w-4" />
+            Chiqish
+          </button>
+        </div>
+        {error ? <p className="mt-1 text-[11px] font-medium text-rose-600">{error}</p> : null}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError("");
+        if (!email.trim() || !password) {
+          setError("Email va parolni kiriting");
+          return;
+        }
+        setBusy(true);
+        try {
+          const result = await onSignIn(email, password);
+          if (!result?.ok) setError(result?.message || "Kirishda xatolik");
+          else setPassword("");
+        } catch (err) {
+          setError(String(err?.message || err));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+        <Icon name="cloud" className="h-4 w-4 text-indigo-600" />
+        Supabase hisobi
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+        Topshiriqlar markaziy bazada saqlanishi uchun email va parol bilan kiring. Kirmasangiz
+        ilova avvalgidek shu qurilmadagi nusxa bilan ishlaydi.
+      </p>
+      <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+        <input
+          type="email"
+          inputMode="email"
+          autoComplete="username"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setError("");
+          }}
+          placeholder="email@example.com"
+          aria-label="Email"
+          className={inputCls}
+        />
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setError("");
+          }}
+          placeholder="Parol"
+          aria-label="Parol"
+          className={inputCls}
+        />
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <button type="submit" className={`${btnPrimary} min-h-[38px] px-3 py-1.5 text-[12px]`} disabled={busy}>
+          <Icon name="unlock" className="h-4 w-4" />
+          {busy ? "Kirilmoqda…" : "Kirish"}
+        </button>
+        {state?.message ? (
+          <span className={`min-w-0 flex-1 text-[11px] leading-snug ${busyTone}`}>{state.message}</span>
+        ) : null}
+      </div>
+      {error ? <p className="mt-1 text-[11px] font-medium text-rose-600">{error}</p> : null}
+    </form>
+  );
+}
+
+function AdminModal({ pin, unlocked, onClose, onSetPin, onUnlock, onLock, onReset, cloud }) {
+  const cloudPanel = cloud ? <CloudAccountPanel {...cloud} /> : null;
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -1343,6 +1513,7 @@ function AdminModal({ pin, unlocked, onClose, onSetPin, onUnlock, onLock, onRese
       }
     >
       <div className="space-y-3">
+        {cloudPanel}
         {resetting ? (
           <div className="space-y-2.5">
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
@@ -3469,6 +3640,11 @@ export default function App() {
     }
   });
   const [adminModal, setAdminModal] = useState(false);
+  const [cloudSession, setCloudSession] = useState(null);
+  const [cloudProfile, setCloudProfile] = useState(null);
+  const [cloudDistricts, setCloudDistricts] = useState([]);
+  const [cloudState, setCloudState] = useState({ status: "local", message: "" });
+  const [cloudRefresh, setCloudRefresh] = useState(0);
   const [pinPrompt, setPinPrompt] = useState(null); // { reason, action }
   const [, setLockTick] = useState(0);
 
@@ -3487,6 +3663,82 @@ export default function App() {
   useEffect(() => {
     mdoRef.current = mdo;
   }, [mdo]);
+
+  /* Supabase sessiyasi: kirilgandan keyin sessiya localStorage'da saqlanadi. */
+  useEffect(() => {
+    let alive = true;
+    getSession()
+      .then((session) => {
+        if (alive) setCloudSession(session || null);
+      })
+      .catch(() => {});
+    const off = onAuthChange((_event, session) => setCloudSession(session || null));
+    return () => {
+      alive = false;
+      if (typeof off === "function") off();
+    };
+  }, []);
+
+  const cloudUserId = cloudSession?.user?.id || "";
+
+  const cloudDistrictName = useMemo(() => {
+    if (!cloudProfile?.districtId) return "";
+    return cloudDistricts.find((d) => d.id === cloudProfile.districtId)?.name || "";
+  }, [cloudProfile, cloudDistricts]);
+
+  /* Profil + tumanlar + topshiriqlarni bulutdan yuklash. */
+  useEffect(() => {
+    if (!cloudUserId) {
+      setCloudProfile(null);
+      setCloudDistricts([]);
+      setCloudState({ status: "local", message: "" });
+      return undefined;
+    }
+
+    let alive = true;
+    setCloudState({ status: "loading", message: "Bulutdan yuklanmoqda…" });
+
+    (async () => {
+      try {
+        const [profile, districts] = await Promise.all([
+          fetchProfile(cloudUserId),
+          fetchDistricts().catch(() => []),
+        ]);
+        const rows = await fetchCloudTasks();
+        if (!alive) return;
+
+        const districtName = profile?.districtId
+          ? districts.find((d) => d.id === profile.districtId)?.name || ""
+          : "";
+        const normalized = rows.map(normalizeTask).filter((t) => t.title);
+        const scoped =
+          profile?.role === "district_admin" && districtName
+            ? normalized.filter((t) => targetsDistrict(t, districtName))
+            : normalized;
+
+        setCloudProfile(profile);
+        setCloudDistricts(districts);
+        if (scoped.length || !tasksRef.current.length) setTasks(scoped);
+        if (districtName) setDistrict(districtName);
+        setCloudState({
+          status: "ready",
+          message: `${scoped.length} ta topshiriq markaziy bazadan yuklandi`,
+        });
+      } catch (error) {
+        if (!alive) return;
+        setCloudState({
+          status: "error",
+          message: `Bulutga ulanib bo'lmadi — lokal nusxa ishlatilmoqda. ${String(
+            error?.message || error
+          )}`,
+        });
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [cloudUserId, cloudRefresh]);
 
   /* Qulf 15 daqiqadan keyin avtomatik yopiladi — sarlavhadagi holat shunga mos yangilanadi. */
   useEffect(() => {
@@ -3524,6 +3776,43 @@ export default function App() {
   }, [copied]);
 
   const notify = (message, tone = "ok") => setToast({ id: Date.now(), message, tone });
+
+  const handleCloudSignIn = async (email, password) => {
+    try {
+      setCloudState({ status: "loading", message: "Kirilmoqda…" });
+      await signInWithPassword(email, password);
+      notify("Supabase hisobiga kirdingiz");
+      return { ok: true };
+    } catch (error) {
+      const message = String(error?.message || error);
+      setCloudState({ status: "error", message });
+      return { ok: false, message };
+    }
+  };
+
+  const handleCloudSignOut = async () => {
+    await signOutCloud();
+    setCloudProfile(null);
+    setCloudDistricts([]);
+    setCloudState({ status: "local", message: "Bulutdan chiqdingiz — lokal nusxa ishlatilmoqda" });
+    notify("Supabase hisobidan chiqdingiz", "warn");
+  };
+
+  const pushTaskToCloud = async (task) => {
+    const userId = cloudSession?.user?.id;
+    if (!userId) return;
+    try {
+      const remote = await updateCloudTask(task, userId);
+      if (remote) {
+        setTasks((prev) =>
+          prev.map((t) => (t.id === task.id ? { ...t, id: remote.id || t.id } : t))
+        );
+      }
+      setCloudState({ status: "ready", message: "Bulutga saqlandi" });
+    } catch (error) {
+      setCloudState({ status: "error", message: String(error?.message || error) });
+    }
+  };
 
   const stats = useMemo(() => {
     const total = tasks.length;
@@ -3699,30 +3988,58 @@ export default function App() {
       newFiles.push(await persistFile(file, "out"));
     }
 
-    if (taskForm?.task) {
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.id === taskForm.task.id
-            ? normalizeTask({
-                ...t,
-                ...data,
-                files: [...(t.files || []), ...newFiles],
-                updatedAt: new Date().toISOString(),
-              })
-            : t
-        )
+    const editing = Boolean(taskForm?.task);
+    const scopedData =
+      cloudProfile?.role === "district_admin" &&
+      cloudDistrictName &&
+      !(data.districts || []).length
+        ? { ...data, districts: [cloudDistrictName] }
+        : data;
+
+    let saved;
+    if (editing) {
+      saved = normalizeTask({
+        ...taskForm.task,
+        ...scopedData,
+        files: [...(taskForm.task.files || []), ...newFiles],
+        updatedAt: new Date().toISOString(),
+      });
+      setTasks((prev) => prev.map((t) => (t.id === saved.id ? saved : t)));
+      notify(
+        newFiles.length
+          ? `Topshiriq yangilandi, ${newFiles.length} ta fayl qo'shildi`
+          : "Topshiriq yangilandi"
       );
-      notify(newFiles.length ? `Topshiriq yangilandi, ${newFiles.length} ta fayl qo'shildi` : "Topshiriq yangilandi");
     } else {
-      const task = normalizeTask({
-        ...data,
+      saved = normalizeTask({
+        ...scopedData,
         id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         files: newFiles,
       });
-      setTasks((prev) => [task, ...prev]);
+      setTasks((prev) => [saved, ...prev]);
       notify(newFiles.length ? "Topshiriq va fayllar qo'shildi" : "Yangi topshiriq qo'shildi");
     }
     setTaskForm(null);
+
+    const userId = cloudSession?.user?.id;
+    if (!userId) return;
+
+    try {
+      const remote = editing
+        ? await updateCloudTask(saved, userId)
+        : await createCloudTask(saved, userId);
+      if (remote?.id) {
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === saved.id ? normalizeTask({ ...t, id: remote.id }) : t
+          )
+        );
+      }
+      setCloudState({ status: "ready", message: "Bulutga saqlandi" });
+    } catch (error) {
+      setCloudState({ status: "error", message: String(error?.message || error) });
+      notify("Bulutga saqlanmadi — nusxa shu qurilmada qoldi", "warn");
+    }
   };
 
   const submitResponse = async (task, { district, comment, files }) => {
@@ -3730,15 +4047,15 @@ export default function App() {
     for (const file of files) {
       metas.push(await persistFile(file, "in", { district, note: comment }));
     }
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === task.id
-          ? { ...t, files: [...(t.files || []), ...metas], updatedAt: new Date().toISOString() }
-          : t
-      )
-    );
+    const updatedTask = normalizeTask({
+      ...task,
+      files: [...(task.files || []), ...metas],
+      updatedAt: new Date().toISOString(),
+    });
+    setTasks((prev) => prev.map((t) => (t.id === task.id ? updatedTask : t)));
     setSubmitFor(null);
     notify(`${metas.length} ta javob fayli yuborildi`);
+    void pushTaskToCloud(updatedTask);
   };
 
   const submitMdo = async (data, pendingFiles = []) => {
@@ -3847,15 +4164,23 @@ export default function App() {
     setTasks((prev) => prev.filter((t) => t.id !== task.id));
     setConfirm(null);
     notify("Topshiriq o'chirildi", "warn");
+    if (cloudSession?.user?.id) {
+      deleteCloudTask(task.id).catch((error) => {
+        setCloudState({ status: "error", message: String(error?.message || error) });
+        notify("Bulutdan o'chirilmadi — lokal ro'yxatdan olib tashlandi", "warn");
+      });
+    }
   };
 
   const moveTask = (task, nextValue) => {
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === task.id ? { ...t, status: nextValue, updatedAt: new Date().toISOString() } : t
-      )
-    );
+    const moved = normalizeTask({
+      ...task,
+      status: nextValue,
+      updatedAt: new Date().toISOString(),
+    });
+    setTasks((prev) => prev.map((t) => (t.id === task.id ? moved : t)));
     notify(`Holat: ${nextValue}`);
+    void pushTaskToCloud(moved);
   };
 
   const resetDemo = () => {
@@ -4579,7 +4904,9 @@ export default function App() {
 
         <p className="flex flex-wrap items-center justify-center gap-1.5 pt-1 text-center text-[11px] text-slate-400">
           <Icon name="check" className="h-3.5 w-3.5 text-emerald-500" />
-          Ma'lumotlar brauzeringizda (localStorage) saqlanadi — sahifani yangilasangiz ham yo'qolmaydi.
+          {cloudSession?.user
+            ? "Ma'lumotlar Supabase markaziy bazasida saqlanadi; internet uzilsa shu qurilmadagi nusxa ishlatiladi."
+            : "Ma'lumotlar brauzeringizda (localStorage) saqlanadi — sahifani yangilasangiz ham yo'qolmaydi."}
         </p>
       </main>
 
@@ -4595,12 +4922,13 @@ export default function App() {
 
       {/* Modallar */}
       {taskForm ? (
-        <TaskModal
-          task={taskForm.task}
-          presetStatus={taskForm.status}
-          onClose={() => setTaskForm(null)}
-          onSave={saveTask}
-        />
+                  <TaskModal
+            task={taskForm.task}
+            presetStatus={taskForm.status}
+            lockedDistrict={cloudProfile?.role === "district_admin" ? cloudDistrictName : ""}
+            onClose={() => setTaskForm(null)}
+            onSave={saveTask}
+          />
       ) : null}
 
       {detailTask ? (
@@ -4676,6 +5004,15 @@ export default function App() {
             setAdminModal(false);
           }}
           onReset={resetAdminPin}
+          cloud={{
+            session: cloudSession,
+            profile: cloudProfile,
+            state: cloudState,
+            districts: cloudDistricts,
+            onSignIn: handleCloudSignIn,
+            onSignOut: handleCloudSignOut,
+            onRefresh: () => setCloudRefresh((n) => n + 1),
+          }}
         />
       ) : null}
 

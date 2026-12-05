@@ -7,6 +7,7 @@
     "build": "tailwindcss -i src/index.css -o .build/app.css --minify && esbuild src/main.jsx --bundle --minify --format=iife --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=.build/app.js && node build.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
