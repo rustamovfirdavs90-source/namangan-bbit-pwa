@@ -758,28 +758,36 @@ function KpiCard({ label, value, hint, icon, tone, danger, active, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className={`group relative h-full w-full overflow-hidden rounded-2xl border p-4 text-left shadow-card transition hover:-translate-y-0.5 hover:shadow-lg ${
+      className={`group relative h-full w-full overflow-hidden rounded-2xl border p-3.5 text-left shadow-card transition hover:-translate-y-0.5 hover:shadow-lg sm:p-4 ${
         danger
           ? "border-rose-200 bg-rose-50/80 hover:border-rose-300"
           : "border-slate-200 bg-white hover:border-slate-300"
       } ${active ? "ring-2 ring-indigo-400 ring-offset-1" : ""}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <div className="flex items-start justify-between gap-1.5">
+        <p className="min-w-0 flex-1 text-[10.5px] font-semibold uppercase leading-snug tracking-wide text-slate-500 break-words sm:text-[11px]">
+          {label}
+        </p>
         <span
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${tone}`}
+          className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg sm:h-8 sm:w-8 sm:rounded-xl ${tone}`}
         >
           <Icon name={icon} className="h-4 w-4" />
         </span>
       </div>
       <p
-        className={`mt-2 text-2xl font-bold tabular-nums ${
+        className={`mt-2 text-xl font-bold leading-tight tabular-nums break-words sm:text-2xl ${
           danger ? "text-rose-600" : "text-slate-900"
         }`}
       >
         {value}
       </p>
-      <p className={`mt-0.5 text-[11px] ${danger ? "text-rose-500" : "text-slate-400"}`}>{hint}</p>
+      <p
+        className={`mt-1 text-[10.5px] leading-snug break-words sm:text-[11px] ${
+          danger ? "text-rose-500" : "text-slate-400"
+        }`}
+      >
+        {hint}
+      </p>
       <span
         className={`pointer-events-none absolute inset-x-0 bottom-0 h-0.5 ${
           danger ? "bg-rose-400" : "bg-indigo-400"
@@ -4256,11 +4264,18 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] space-y-4 px-4 pt-4 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-[1440px] overflow-x-clip space-y-4 px-4 pt-4 sm:px-6 lg:px-8">
         {/* KPI */}
-        <section className="thin-scroll -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-5">
-          {kpiCards.map((card) => (
-            <div key={card.label} className="w-[168px] shrink-0 snap-start sm:w-auto">
+        <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
+          {kpiCards.map((card, index) => (
+            <div
+              key={card.label}
+              className={`min-w-0 ${
+                index === kpiCards.length - 1 && kpiCards.length % 2 === 1
+                  ? "col-span-2 sm:col-span-1"
+                  : ""
+              }`}
+            >
               <KpiCard {...card} />
             </div>
           ))}
