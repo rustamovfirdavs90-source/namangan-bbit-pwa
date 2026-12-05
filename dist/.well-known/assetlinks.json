@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.rustamovfirdavs90_source.twa",
+      "sha256_cert_fingerprints": [
+        "C0:BA:A9:C4:18:57:77:0C:DE:D7:1E:B2:68:9C:31:17:F7:60:D8:58:F6:73:16:5A:2F:CF:53:FF:C9:D1:23:5A"
+      ]
+    }
+  }
+]

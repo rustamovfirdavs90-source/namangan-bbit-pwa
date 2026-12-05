@@ -70,6 +70,10 @@ mkdirSync("dist", { recursive: true });
 PUBLISH_FILES.forEach((file) => copyFileSync(file, `dist/${file}`));
 writeFileSync("dist/.nojekyll", "");
 
+/* Android TWA uchun Digital Asset Links: public/ dan dist/ ga ko'chiriladi */
+mkdirSync("dist/.well-known", { recursive: true });
+copyFileSync("public/.well-known/assetlinks.json", "dist/.well-known/assetlinks.json");
+
 console.log(
   `index.html yaratildi — ${(Buffer.byteLength(html) / 1024).toFixed(1)} KB (js ${(
     Buffer.byteLength(js) / 1024
